@@ -27,26 +27,37 @@ local function post(b)
     return sent and "get" or nil
 end
 
-if not post("ping") then
-    print("semua metode kirim gagal")
-    return
-end
-print("ping terkirim, lanjut...")
+local UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36"
 
-local src
-pcall(function() src = game:HttpGet(URL) end)
-if type(src) ~= "string" or #src < 1000 then
-    pcall(function() src = request({ Url = URL, Method = "GET" }).Body end)
+local FETCHERS = {
+    function() return request({ Url = URL, Method = "GET", Headers = { ["User-Agent"] = UA } }).Body end,
+    function() return syn.request({ Url = URL, Method = "GET", Headers = { ["User-Agent"] = UA } }).Body end,
+    function() return http_request({ Url = URL, Method = "GET", Headers = { ["User-Agent"] = UA } }).Body end,
+    function() return game:HttpGet(URL) end,
+}
+
+local src, diag = nil, {}
+for i, f in ipairs(FETCHERS) do
+    local ok, body = pcall(f)
+    if ok and type(body) == "string" then
+        if body:find("local m={", 1, true) then src = body break end
+        diag[#diag + 1] = ("cara %d: %d byte, bukan lua:\n%s\n"):format(i, #body, body:sub(1, 300))
+        print("cara", i, "gagal: dapat", #body, "byte")
+    else
+        diag[#diag + 1] = ("cara %d: error %s\n"):format(i, tostring(body))
+        print("cara", i, "error:", tostring(body))
+    end
 end
-if type(src) ~= "string" or #src < 1000 then
-    post("GAGAL ambil script")
-    return print("gagal ambil script dari GitHub")
+
+if not src then
+    post("=== FETCH GAGAL ===\n" .. table.concat(diag, "\n"))
+    return print("semua cara gagal ambil script - detail sudah dikirim ke webhook")
 end
 print("script diambil:", #src, "byte")
 
 local a = src:find("local m={", 1, true)
 local b = src:find("if game and game[", 1, true)
-if not a or not b then post("GAGAL parsing") return print("gagal parsing") end
+if not b then post("GAGAL parsing (local m={ ada, penanda akhir tidak)") return print("gagal parsing") end
 local code = src:sub(a, b - 1) .. "\n_G.__S,_G.__Z,_G.__U=s,Z,u\n"
 
 local function load(seed)
