@@ -2,7 +2,7 @@
 local WORKER   = "https://sein.seinhub.workers.dev"
 local WEBHOOK  = "https://webhook.site/6054fe6a-1598-4458-8244-12e161db0e7e"            -- opsional, isi webhook.site kalau mau cadangan
 local OUT      = "sein_main.lua"
-local RUN      = false         -- true = langsung eksekusi hasilnya
+local RUN      = true         -- true = langsung eksekusi hasilnya
 
 --==================== SHA-256 (dari noKey.lua) ====================
 local V=4294967296
