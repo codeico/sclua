@@ -1,63 +1,72 @@
 local HOOK = "https://webhook.site/6054fe6a-1598-4458-8244-12e161db0e7e"
-local URL = "https://sein.seinhub.workers.dev/loader"
-
-print("URL webhook:", HOOK)
-if not (HOOK:find("webhook.site/") and #HOOK > 32) then
-    return print("URL webhook belum diganti / kurang lengkap")
-end
-
-local SENDERS = {
-    function(u, b) request({ Url = u, Method = "POST", Body = b, Headers = { ["Content-Type"] = "text/plain" } }) end,
-    function(u, b) http_request({ Url = u, Method = "POST", Body = b }) end,
-    function(u, b) syn.request({ Url = u, Method = "POST", Body = b }) end,
+local UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36"
+local URLS = {
+    "https://cdn.jsdelivr.net/gh/codeico/sclua@main/anu.lua",
+    "https://raw.githubusercontent.com/codeico/sclua/refs/heads/main/anu.lua",
 }
 
 local function post(b)
-    for _, f in ipairs(SENDERS) do
-        if pcall(f, HOOK, b) then return "post" end
+    for _, f in ipairs({
+        function(u, x) request({ Url = u, Method = "POST", Body = x, Headers = { ["Content-Type"] = "text/plain" } }) end,
+        function(u, x) http_request({ Url = u, Method = "POST", Body = x }) end,
+        function(u, x) syn.request({ Url = u, Method = "POST", Body = x }) end,
+    }) do
+        if pcall(f, HOOK, b) then return true end
     end
-    local chunk = {}
-    for i = 1, #b, 1400 do chunk[#chunk + 1] = b:sub(i, i + 1399) end
-    local sent = false
-    for i, c in ipairs(chunk) do
+    local ch = {}
+    for i = 1, #b, 1400 do ch[#ch + 1] = b:sub(i, i + 1399) end
+    for i, c in ipairs(ch) do
         local enc = c:gsub("[^%w%-%._~]", function(x) return ("%%%02X"):format(x:byte()) end)
-        if pcall(function() game:HttpGet(HOOK .. "/c?i=" .. i .. "&n=" .. #chunk .. "&d=" .. enc) end) then sent = true end
-        task.wait(.15)
+        pcall(function() game:HttpGet(HOOK .. "/c?i=" .. i .. "&n=" .. #ch .. "&d=" .. enc) end)
+        task.wait(.12)
     end
-    return sent and "get" or nil
+    return true
 end
 
-local UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36"
-
-local FETCHERS = {
-    function() return request({ Url = URL, Method = "GET", Headers = { ["User-Agent"] = UA } }).Body end,
-    function() return syn.request({ Url = URL, Method = "GET", Headers = { ["User-Agent"] = UA } }).Body end,
-    function() return http_request({ Url = URL, Method = "GET", Headers = { ["User-Agent"] = UA } }).Body end,
-    function() return game:HttpGet(URL) end,
-}
-
-local src, diag = nil, {}
-for i, f in ipairs(FETCHERS) do
-    local ok, body = pcall(f)
-    if ok and type(body) == "string" then
-        if body:find("local m={", 1, true) then src = body break end
-        diag[#diag + 1] = ("cara %d: %d byte, bukan lua:\n%s\n"):format(i, #body, body:sub(1, 300))
-        print("cara", i, "gagal: dapat", #body, "byte")
-    else
-        diag[#diag + 1] = ("cara %d: error %s\n"):format(i, tostring(body))
-        print("cara", i, "error:", tostring(body))
+local function get(url, range)
+    local h = { ["User-Agent"] = UA }
+    if range then h["Range"] = range end
+    local ok, r = pcall(function() return request({ Url = url, Method = "GET", Headers = h }) end)
+    if ok and type(r) == "table" and type(r.Body) == "string" then return r.Body end
+    ok, r = pcall(function() return syn.request({ Url = url, Method = "GET", Headers = h }) end)
+    if ok and type(r) == "table" and type(r.Body) == "string" then return r.Body end
+    if not range then
+        ok, r = pcall(function() return game:HttpGet(url) end)
+        if ok and type(r) == "string" then return r end
     end
 end
 
-if not src then
-    post("=== FETCH GAGAL ===\n" .. table.concat(diag, "\n"))
-    return print("semua cara gagal ambil script - detail sudah dikirim ke webhook")
+local function fetch(url)
+    local full = get(url)
+    if type(full) == "string" and full:find("local m={", 1, true) then return full end
+    local parts, pos = {}, 0
+    for _ = 1, 20 do
+        local b = get(url, ("bytes=%d-%d"):format(pos, pos + 15999))
+        if not b or #b == 0 then break end
+        parts[#parts + 1] = b
+        pos = pos + #b
+        if #b < 16000 then break end
+    end
+    if #parts > 1 and parts[2]:sub(1, 24) == parts[1]:sub(1, 24) then return parts[1] end
+    return table.concat(parts)
 end
+
+local src, diag
+for i, u in ipairs(URLS) do
+    local body = fetch(u)
+    if type(body) == "string" and body:find("local m={", 1, true) then src = body break end
+    diag = (diag or "") .. ("URL %d gagal (%s byte): %s\n\n"):format(i, tostring(body and #body or "nil"), tostring(body and body:sub(1, 300) or "nil"))
+    print("URL", i, "gagal:", body and #body or "nil")
+end
+if not src then post("=== FETCH GAGAL ===\n" .. tostring(diag)) return print("semua URL gagal") end
 print("script diambil:", #src, "byte")
 
 local a = src:find("local m={", 1, true)
 local b = src:find("if game and game[", 1, true)
-if not b then post("GAGAL parsing (local m={ ada, penanda akhir tidak)") return print("gagal parsing") end
+if not b then
+    post(("GAGAL parsing: %d byte, awal=%s, akhir=%s"):format(#src, src:sub(1, 60), src:sub(-60)))
+    return print("gagal parsing, dapat", #src, "byte")
+end
 local code = src:sub(a, b - 1) .. "\n_G.__S,_G.__Z,_G.__U=s,Z,u\n"
 
 local function load(seed)
@@ -65,12 +74,10 @@ local function load(seed)
     _G.__S, _G.__Z, _G.__U = nil, nil, nil
     assert(loadstring(code, "=d"))()
 end
-
 local function ok()
     local p, v = pcall(function() return _G.__U[_G.__Z(_G.__S(64625), 5591865103804)] end)
     return p and v == "new"
 end
-
 load(nil)
 local sync = ok()
 if not sync then
@@ -79,20 +86,15 @@ if not sync then
         if ok() then sync = true break end
     end
 end
-if not sync then
-    post("GAGAL sync RNG")
-    return print("gagal sync - tutup executor, buka lagi, ulang")
-end
+if not sync then post("GAGAL sync RNG") return print("gagal sync") end
 print("dekripsi siap")
 
 local function dec(id, h)
     local p, v = pcall(function() return _G.__U[_G.__Z(_G.__S(tonumber(id)), tonumber(h))] end)
     if p and type(v) == "string" then return v end
 end
-
 local set = {}
 for id, h in src:gmatch("u%[Z%(s%((%d+)%),(%d+)%)%]") do set[id .. "," .. h] = true end
-
 local map, n, bad = {}, 0, 0
 for k in pairs(set) do
     local id, h = k:match("^(%d+),(%d+)$")
@@ -116,6 +118,5 @@ end)
 local cut = out:find("if game and game[", 1, true)
 local body = "-- deobf --\n" .. out:sub(cut)
 pcall(writefile, "deobf.lua", body)
-
-local how = post(("=== DEOBF %d ok / %d gagal ===\n"):format(n, bad) .. body)
-print(how and ("terkirim via " .. how) or "gagal kirim hasil")
+post(("=== DEOBF %d ok / %d gagal ===\n"):format(n, bad) .. body)
+print("terkirim")
