@@ -1,5 +1,5 @@
-local HOOK = "https://webhook.site/GANTI-INI"
-local URL = "https://raw.githubusercontent.com/codeico/sclua/refs/heads/main/anu.lua?token=GHSAT0AAAAAAEU7L4JQGANRPSKVQJSCAWMC2ZIGLDA"
+local HOOK = "https://webhook.site/6054fe6a-1598-4458-8244-12e161db0e7e"
+local URL = "https://raw.githubusercontent.com/codeico/sclua/refs/heads/main/anu.lua"
 
 print("URL webhook:", HOOK)
 if not (HOOK:find("webhook.site/") and #HOOK > 32) then
