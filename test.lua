@@ -1,8 +1,8 @@
 local HOOK = "https://webhook.site/6054fe6a-1598-4458-8244-12e161db0e7e"
 local UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36"
-local URLS = {
+local URLS = { -- [PATCH] raw dulu, jsdelivr belakangan, plus cache-buster
+    "https://raw.githubusercontent.com/codeico/sclua/refs/heads/main/anu.lua?v=" .. os.time(),
     "https://cdn.jsdelivr.net/gh/codeico/sclua@main/anu.lua",
-    "https://raw.githubusercontent.com/codeico/sclua/refs/heads/main/anu.lua",
 }
 
 local function post(b)
@@ -23,6 +23,15 @@ local function post(b)
     return true
 end
 
+-- [PATCH] validasi ketat: file harus utuh dari awal sampai akhir
+local function valid(s)
+    if type(s) ~= "string" or #s < 20000 then return false end
+    if s:sub(1, 8) ~= "local m=" then return false end
+    if not s:find("if game and game[", 1, true) then return false end
+    if not s:match("%)%(%.%.%.%)%s*$") then return false end
+    return true
+end
+
 local function get(url, range)
     local h = { ["User-Agent"] = UA }
     if range then h["Range"] = range end
@@ -38,7 +47,7 @@ end
 
 local function fetch(url)
     local full = get(url)
-    if type(full) == "string" and full:find("local m={", 1, true) then return full end
+    if valid(full) then return full end -- [PATCH]
     local parts, pos = {}, 0
     for _ = 1, 20 do
         local b = get(url, ("bytes=%d-%d"):format(pos, pos + 15999))
@@ -54,8 +63,10 @@ end
 local src, diag
 for i, u in ipairs(URLS) do
     local body = fetch(u)
-    if type(body) == "string" and body:find("local m={", 1, true) then src = body break end
-    diag = (diag or "") .. ("URL %d gagal (%s byte): %s\n\n"):format(i, tostring(body and #body or "nil"), tostring(body and body:sub(1, 300) or "nil"))
+    if valid(body) then src = body break end
+    -- [PATCH] laporkan awal file, biar kelihatan kalau kepotong
+    diag = (diag or "") .. ("URL %d gagal (%s byte) awal=%q\n\n"):format(
+        i, tostring(body and #body or "nil"), tostring(body and body:sub(1, 40) or "nil"))
     print("URL", i, "gagal:", body and #body or "nil")
 end
 if not src then post("=== FETCH GAGAL ===\n" .. tostring(diag)) return print("semua URL gagal") end
@@ -63,7 +74,7 @@ print("script diambil:", #src, "byte")
 
 local a = src:find("local m={", 1, true)
 local b = src:find("if game and game[", 1, true)
-if not b then
+if not a or not b then -- [PATCH] a juga dicek
     post(("GAGAL parsing: %d byte, awal=%s, akhir=%s"):format(#src, src:sub(1, 60), src:sub(-60)))
     return print("gagal parsing, dapat", #src, "byte")
 end
@@ -82,8 +93,7 @@ load(nil)
 local sync = ok()
 if not sync then
     for s = 0, 20000 do
-        load(s)
-        if ok() then sync = true break end
+        if pcall(load, s) and ok() then sync = true break end -- [PATCH] seed error tidak menghentikan loop
     end
 end
 if not sync then post("GAGAL sync RNG") return print("gagal sync") end
@@ -115,8 +125,31 @@ out = out:gsub("s%((%d%d%d%d%d)%)", function(id)
     local v = raw[id]
     return v and string.format("%q", v) or nil
 end)
+
 local cut = out:find("if game and game[", 1, true)
-local body = "-- deobf --\n" .. out:sub(cut)
+if not cut then post("deobf: titik potong hilang") return print("titik potong hilang") end
+
+-- [PATCH] ujung potongan menyisakan "end)(...)" milik IIFE, jadi pembukanya harus disertakan.
+-- Dicoba berurutan, yang pertama berhasil di-loadstring itu yang dipakai.
+local function build(pos, prefix) return "-- deobf --\n" .. (prefix or "") .. out:sub(pos) end
+local cands, how = {}, {}
+local w = out:sub(1, cut - 1):match(".*()%(function%s*%(")
+if w then cands[#cands + 1] = build(w) how[#how + 1] = "pembuka asli" end
+cands[#cands + 1] = build(cut, "(function(...)\n") how[#how + 1] = "prepend wrapper"
+cands[#cands + 1] = build(cut) how[#how + 1] = "apa adanya"
+
+local body, mode, perr
+for i, cand in ipairs(cands) do
+    local fn, e = loadstring(cand, "=deobf")
+    if fn then body, mode = cand, how[i] break end
+    perr = e
+end
+if not body then
+    post("deobf GAGAL parse: " .. tostring(perr))
+    return print("gagal parse:", perr)
+end
+print("parse OK via:", mode)
 pcall(writefile, "deobf.lua", body)
-post(("=== DEOBF %d ok / %d gagal ===\n"):format(n, bad) .. body)
+
+post(("=== DEOBF %d ok / %d gagal | parse: %s ===\n"):format(n, bad, mode) .. body)
 print("terkirim")
