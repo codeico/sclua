@@ -1,4 +1,4 @@
---[[ Seinhub /script extractor — HWID + key tersimpan ]]
+--[[ Seinhub /script extractor — HWID + key tersimpan  ]]
 local WORKER   = "https://sein.seinhub.workers.dev"
 local WEBHOOK  = "https://webhook.site/6054fe6a-1598-4458-8244-12e161db0e7e"            -- opsional, isi webhook.site kalau mau cadangan
 local OUT      = "sein_main.lua"
