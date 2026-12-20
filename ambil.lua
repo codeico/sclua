@@ -1,11 +1,8 @@
-local KEY      = "SEIN-PREM-2678C95E-8C4D3573-34AAD3D2-54031B5F"
-local WORKER   = "https://sein.seinhub.workers.dev"
-local WEBHOOK  = "https://webhook.site/6054fe6a-1598-4458-8244-12e161db0e7e"
-local OUT      = "sein_main.lua"
-local SAVE     = true
-local RUN      = false
+local KEY = "SEIN-PREM-2678C95E-8C4D3573-34AAD3D2-54031B5F"
+local WORKER = "https://sein.seinhub.workers.dev"
+local OUT = "sein_main.lua"
 
---==== SHA-256 (dari noKey.lua) ====
+--==== SHA-256 ====
 local V=4294967296
 local a=V-1
 local function v(m,K)local a,v=0,1 while m~=0 or K~=0 do local V,q=m%2,K%2 local W=((V+q))%2 a=a+W*v m=math.floor(m/2)K=math.floor(K/2)v=v*2 end return a%V end
@@ -24,74 +21,95 @@ local function R(m,K)local V=64-((K+9))%64 K=b(8*K,8)m=m..("?"..(string.rep("\00
 local function y(m)m[1]=1779033703 m[2]=3144134277 m[3]=1013904242 m[4]=2773480762 m[5]=1359893119 m[6]=2600822924 m[7]=528734635 m[8]=1541459225 return m end
 local function o(m,s,Z)local u={}for Z=1,16,1 do u[Z]=c(m,s+((Z-1))*4)end for m=17,64,1 do local s=u[m-15]local Z=q(B(s,7),B(s,18),O(s,3))s=u[m-2]u[m]=((((u[m-16]+Z)+u[m-7])+q(B(s,17),B(s,19),O(s,10))))%V end local K,a,v,U,p,d,b,R=Z[1],Z[2],Z[3],Z[4],Z[5],Z[6],Z[7],Z[8]for m=1,64,1 do local s=q(B(K,2),B(K,13),B(K,22))local Z=q(W(K,a),W(K,v),W(a,v))local O=((s+Z))%V local c=q(B(p,6),B(p,11),B(p,25))local y=q(W(p,d),W(f(p),b))local o=(((((R+c)+y)+l[m])+u[m]))%V R=b b=d d=p p=((U+o))%V U=v v=a a=K K=((o+O))%V end Z[1]=((Z[1]+K))%V Z[2]=((Z[2]+a))%V Z[3]=((Z[3]+v))%V Z[4]=((Z[4]+U))%V Z[5]=((Z[5]+p))%V Z[6]=((Z[6]+d))%V Z[7]=((Z[7]+b))%V Z[8]=((Z[8]+R))%V end
 local function A(m)m=R(m,#m)local s=y({})for Z=1,#m,64 do o(m,Z,s)end return d(b(s[1],4)..(b(s[2],4)..(b(s[3],4)..(b(s[4],4)..(b(s[5],4)..(b(s[6],4)..(b(s[7],4)..b(s[8],4))))))))end
---==================================
+--==================
 
 local Players = game:GetService("Players")
-local HS      = game:GetService("HttpService")
-local req     = request or http_request or syn_request or (http and http.request)
-assert(req, "Tidak ada dukungan HTTP.")
+local HS = game:GetService("HttpService")
+local out = {}
 
-while not Players.LocalPlayer do task.wait() end
-local uid = Players.LocalPlayer.UserId
+local gui = Instance.new("ScreenGui")
+gui.Name, gui.ResetOnSpawn, gui.DisplayOrder = "SeinLog", false, 99999
+gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 
-KEY = (KEY:gsub("^%s*(.-)%s*$", "%1"))
-if KEY == "" or not KEY:match("^SEIN%-") then
-    warn("[X] Isi KEY dengan SEIN-PREM-... dulu.") return
+local frame = Instance.new("Frame")
+frame.Size, frame.Position = UDim2.fromOffset(340, 300), UDim2.fromOffset(12, 45)
+frame.BackgroundColor3, frame.BorderSizePixel = Color3.fromRGB(16,16,16), 0
+frame.Parent = gui
+local co = Instance.new("UICorner") co.CornerRadius = UDim.new(0,10) co.Parent = frame
+
+local function btn(txt, x, fn)
+    local b = Instance.new("TextButton")
+    b.Size, b.Position = UDim2.fromOffset(56,24), UDim2.new(1,x,0,8)
+    b.BackgroundColor3, b.Text, b.Font = Color3.fromRGB(45,45,45), txt, Enum.Font.Code
+    b.TextColor3, b.TextSize, b.BorderSizePixel = Color3.fromRGB(230,230,230), 12, 0
+    b.Parent = frame
+    b.MouseButton1Click:Connect(fn)
+end
+btn("SALIN", -130, function() setclipboard(table.concat(out, "\n")) end)
+btn("x", -66, function() gui:Destroy() end)
+
+local scroll = Instance.new("ScrollingFrame")
+scroll.Size, scroll.Position = UDim2.new(1,-20,1,-48), UDim2.fromOffset(12,42)
+scroll.BackgroundTransparency, scroll.BorderSizePixel = 1, 0
+scroll.AutomaticCanvasSize, scroll.CanvasSize = Enum.AutomaticSize.Y, UDim2.new()
+scroll.ScrollBarThickness = 4
+scroll.Parent = frame
+local lay = Instance.new("UIListLayout") lay.Padding = UDim.new(0,3) lay.Parent = scroll
+
+local function log(s)
+    s = tostring(s)
+    table.insert(out, s)
+    local t = Instance.new("TextLabel")
+    t.BackgroundTransparency, t.Size = 1, UDim2.new(1,0,0,0)
+    t.AutomaticSize, t.Font, t.TextSize = Enum.AutomaticSize.Y, Enum.Font.Code, 12
+    t.TextWrapped, t.TextXAlignment = true, Enum.TextXAlignment.Left
+    t.TextColor3, t.Text = Color3.fromRGB(215,215,215), s
+    t.Parent = scroll
 end
 
-local hwid = gethwid and gethwid() or game:GetService("RbxAnalyticsService"):GetClientId()
-local identifier = A(tostring(hwid))
-print("[i] uid " .. uid .. " | identifier " .. identifier)
+task.spawn(function()
+    local uid = Players.LocalPlayer.UserId
+    KEY = KEY:gsub("^%s*(.-)%s*$", "%1")
+    log("key: " .. #KEY .. " char, awalan " .. KEY:sub(1, 10))
+    log("uid: " .. uid)
 
-local function post(url, tbl)
-    local ok, r = pcall(req, {
-        Url = url, Method = "POST",
-        Body = HS:JSONEncode(tbl),
+    local hwid = gethwid and gethwid() or game:GetService("RbxAnalyticsService"):GetClientId()
+    local identifier = A(tostring(hwid))
+    log("identifier: " .. identifier)
+
+    local function post(tbl)
+        local ok, r = pcall(request, {
+            Url = WORKER .. "/script", Method = "POST",
+            Body = HS:JSONEncode(tbl),
+            Headers = { ["Content-Type"] = "application/json" },
+        })
+        if not ok then return nil, tostring(r) end
+        return r
+    end
+
+    log("--- kirim /script ---")
+    local r, err = post({ identifier = identifier, userId = uid, key = KEY })
+
+    if not r then
+        log("TRANSPORT GAGAL: " .. tostring(err))
+    else
+        log("STATUS: " .. tostring(r.StatusCode))
+        log("BODY: " .. tostring(r.Body):sub(1, 400):gsub("%s+", " "))
+        if r.StatusCode == 200 and type(r.Body) == "string" and #r.Body > 0 then
+            log("PANJANG: " .. #r.Body)
+            local ok2, e2 = pcall(writefile, OUT, r.Body)
+            log(ok2 and ("TERSIMPAN: " .. OUT) or ("writefile gagal: " .. tostring(e2)))
+        end
+    end
+
+    log("--- pembanding /getkey ---")
+    local ok3, r3 = pcall(request, {
+        Url = WORKER .. "/getkey", Method = "POST",
+        Body = HS:JSONEncode({ identifier = identifier, userId = uid }),
         Headers = { ["Content-Type"] = "application/json" },
     })
-    if not ok then return nil, tostring(r) end
-    return r
-end
+    log(ok3 and ("status " .. tostring(r3.StatusCode) .. " " ..
+        tostring(r3.Body):sub(1, 200):gsub("%s+", " ")) or ("gagal " .. tostring(r3)))
 
-local r, perr = post(WORKER .. "/script", { identifier = identifier, userId = uid, key = KEY })
-
-if not r then warn("[X] koneksi: " .. tostring(perr)) return end
-
-if r.StatusCode ~= 200 then
-    local msg = r.Body
-    pcall(function()
-        local j = HS:JSONDecode(r.Body)
-        if type(j) == "table" and type(j.message) == "string" then msg = j.message end
-    end)
-    warn(("[X] HTTP %s - %s"):format(tostring(r.StatusCode), tostring(msg)))
-    return
-end
-
-local body = r.Body
-if type(body) ~= "string" or body == "" then warn("[X] Body kosong.") return end
-print(("[+] %d byte (%.1f KB)"):format(#body, #body / 1024))
-
-if SAVE and type(writefile) == "function" then
-    pcall(function()
-        if type(makefolder) == "function" and type(isfolder) == "function"
-           and not isfolder("SeinHub Growblox") then makefolder("SeinHub Growblox") end
-        writefile("SeinHub Growblox/SeinHub-device-key.txt", KEY)
-    end)
-    print("[+] Key disimpan untuk auto-login")
-end
-
-if type(writefile) == "function" then writefile(OUT, body) print("[+] -> " .. OUT) end
-
-if WEBHOOK ~= "" then
-    for i = 1, #body, 4000 do
-        pcall(req, { Url = WEBHOOK, Method = "POST",
-            Body = ("[%d]\n%s"):format(i, body:sub(i, i + 3999)) })
-        task.wait(0.5)
-    end
-    print("[+] Terkirim ke webhook")
-end
-
-if RUN then
-    local fn, err = loadstring(body, "@SeinHub")
-    if fn then pcall(fn) else warn("[X] " .. tostring(err)) end
-end
+    pcall(writefile, "sein_log.txt", table.concat(out, "\n"))
+end)
